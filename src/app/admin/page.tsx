@@ -483,7 +483,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0a0a0c] text-white p-4 pb-20">
+   <main className="flex-1 text-white p-4 pb-10">
       <div className="max-w-3xl mx-auto space-y-4">
         {/* Cabeçalho com destaque BJJ */}
         <header className="flex items-center justify-between pt-2 pb-2 border-b border-zinc-800/80">
