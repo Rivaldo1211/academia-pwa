@@ -24,6 +24,7 @@ interface Aluno {
   nome: string
   situacao: 'ATIVO' | 'INATIVO' | 'TRANCADO'
   telefone: string | null
+  cpf: string | null
   categoria: string | null
   faixa: string
   grau: number
@@ -125,6 +126,22 @@ const ESTILO_CARD_FAIXA: Record<string, string> = {
   Preta: 'border-red-600/50 bg-zinc-900 text-zinc-100',
 }
 
+const ESTADO_INICIAL_ALUNO = {
+  nome: '',
+  email: '',
+  password: '',
+  telefone: '',
+  cpf: '',
+  categoria: 'Adulto',
+  faixa: 'Branca',
+  grau: 0,
+  carteirinha_cbjj: '',
+  vencimento_carteirinha: '',
+  vencimento_aptidao: '',
+  contato_emergencia: '',
+  fone_emergencia: '',
+}
+
 export default function AdminPage() {
   const supabase = createClient()
   const router = useRouter()
@@ -152,16 +169,10 @@ export default function AdminPage() {
   const [modalItens, setModalItens] = useState<ItemModal[]>([])
 
   // Formulários rápidos
-  const [novoAluno, setNovoAluno] = useState({
-    nome: '',
-    telefone: '',
-    faixa: 'Branca',
-    grau: 0,
-    categoria: 'Adulto',
-    vencimento_carteirinha: '',
-    vencimento_aptidao: '',
-  })
+  const [novoAluno, setNovoAluno] = useState(ESTADO_INICIAL_ALUNO)
   const [mostrarFormAluno, setMostrarFormAluno] = useState(false)
+  const [erroAluno, setErroAluno] = useState('')
+  const [salvandoAluno, setSalvandoAluno] = useState(false)
 
   const [novaExp, setNovaExp] = useState({
     nome: '',
@@ -269,7 +280,6 @@ export default function AdminPage() {
     return { totalAtivos: ativos.length, faixas, carteirinhaAlerta, aptidaoAlerta }
   }, [alunos, hojeStr])
 
-  // Funções para abrir o modal de cada indicador
   function abrirModalFaixa(faixa: string) {
     const lista = resumoAlunos.faixas[faixa] ?? []
     setModalTitulo(`Faixa ${faixa}`)
@@ -303,7 +313,9 @@ export default function AdminPage() {
         return {
           id: a.id,
           nome: a.nome,
-          detalhe: `Vencimento: ${formatarDataBR(data)}`,
+          detalhe: `Vencimento: ${formatarDataBR(data)}${
+            tipo === 'CARTEIRINHA' && a.carteirinha_cbjj ? ` • Nº ${a.carteirinha_cbjj}` : ''
+          }`,
           badge: st === 'vencida' ? 'VENCIDA' : 'VENCENDO',
           badgeCor:
             st === 'vencida' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-300',
@@ -416,33 +428,37 @@ export default function AdminPage() {
   }
 
   async function salvarAluno(e: React.FormEvent) {
-    e.preventDefault()
-    const { error } = await supabase.from('alunos').insert([
-      {
-        nome: novoAluno.nome,
-        telefone: novoAluno.telefone || null,
-        faixa: novoAluno.faixa,
-        grau: Number(novoAluno.grau),
-        categoria: novoAluno.categoria || null,
-        vencimento_carteirinha: novoAluno.vencimento_carteirinha || null,
-        vencimento_aptidao: novoAluno.vencimento_aptidao || null,
-        situacao: 'ATIVO',
-      },
-    ])
-    if (!error) {
-      setNovoAluno({
-        nome: '',
-        telefone: '',
-        faixa: 'Branca',
-        grau: 0,
-        categoria: 'Adulto',
-        vencimento_carteirinha: '',
-        vencimento_aptidao: '',
-      })
-      setMostrarFormAluno(false)
-      carregarDados()
+  e.preventDefault()
+  setErroAluno('')
+  setSalvandoAluno(true)
+
+  try {
+    const res = await fetch('/api/criar-usuario', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...novoAluno,
+        role: 'ALUNO',
+      }),
+    })
+
+    const data = await res.json()
+
+    if (!res.ok) {
+      setErroAluno(data.error ?? 'Erro ao criar aluno e acesso.')
+      setSalvandoAluno(false)
+      return
     }
+
+    setNovoAluno(ESTADO_INICIAL_ALUNO)
+    setMostrarFormAluno(false)
+    carregarDados()
+  } catch {
+    setErroAluno('Erro de conexão ao criar aluno.')
+  } finally {
+    setSalvandoAluno(false)
   }
+}
 
   async function salvarExperimental(e: React.FormEvent) {
     e.preventDefault()
@@ -476,14 +492,14 @@ export default function AdminPage() {
 
   if (carregando) {
     return (
-      <main className="min-h-screen bg-zinc-950 text-zinc-300 flex items-center justify-center">
+      <main className="flex-1 text-zinc-300 flex items-center justify-center p-4">
         Carregando tatame...
       </main>
     )
   }
 
   return (
-   <main className="flex-1 text-white p-4 pb-10">
+    <main className="flex-1 text-white p-4 pb-10">
       <div className="max-w-3xl mx-auto space-y-4">
         {/* Cabeçalho com destaque BJJ */}
         <header className="flex items-center justify-between pt-2 pb-2 border-b border-zinc-800/80">
@@ -495,7 +511,7 @@ export default function AdminPage() {
               <p className="text-[11px] uppercase tracking-wider text-red-400 font-semibold">
                 {role === 'ADMIN_FINANCEIRO' ? 'Financeiro • Gestão' : 'Professor • Tatame'}
               </p>
-              <h1 className="text-lg font-bold leading-tight">Painel Academia BJJ</h1>
+              <h1 className="text-lg font-bold leading-tight text-white">Painel Academia BJJ</h1>
             </div>
           </div>
           <div className="flex gap-2">
@@ -568,7 +584,7 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* Painel de Faixas e Validades (clicáveis para abrir lista + WhatsApp) */}
+        {/* Painel de Faixas e Validades */}
         <section className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -625,7 +641,7 @@ export default function AdminPage() {
         </section>
 
         {/* Abas de navegação */}
-        <nav className="flex gap-2 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+        <nav className="flex gap-2 bg-zinc-900/90 p-1 rounded-xl border border-zinc-800">
           {role === 'ADMIN_FINANCEIRO' && (
             <button
               onClick={() => setAba('financeiro')}
@@ -668,8 +684,9 @@ export default function AdminPage() {
             </div>
 
             {mensalidades.length === 0 ? (
-              <p className="text-sm text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-xl p-4">
-                Nenhuma mensalidade gerada para {mesAtual}. Clique em "+ Gerar cobranças do mês".
+              <p className="text-sm text-zinc-400 bg-zinc-900/90 border border-zinc-800 rounded-xl p-4">
+                Nenhuma mensalidade gerada para {mesAtual}. Clique em "+ Gerar cobranças do
+                mês".
               </p>
             ) : (
               <div className="space-y-2">
@@ -685,7 +702,7 @@ export default function AdminPage() {
                   return (
                     <div
                       key={m.id}
-                      className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2"
+                      className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-sm truncate">{m.alunos?.nome ?? 'Aluno'}</p>
@@ -738,7 +755,7 @@ export default function AdminPage() {
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                   placeholder="Buscar aluno..."
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-red-500"
+                  className="w-full bg-zinc-900/90 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500"
                 />
               </div>
               <button
@@ -753,7 +770,7 @@ export default function AdminPage() {
               <select
                 value={filtroSituacao}
                 onChange={(e) => setFiltroSituacao(e.target.value)}
-                className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs"
+                className="bg-zinc-900/90 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
               >
                 <option value="ATIVO">Ativos</option>
                 <option value="INATIVO">Inativos</option>
@@ -763,7 +780,7 @@ export default function AdminPage() {
               <select
                 value={filtroFaixa}
                 onChange={(e) => setFiltroFaixa(e.target.value)}
-                className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs"
+                className="bg-zinc-900/90 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
               >
                 <option value="TODAS">Todas as faixas</option>
                 <option value="Branca">Branca</option>
@@ -777,34 +794,89 @@ export default function AdminPage() {
             {mostrarFormAluno && (
               <form
                 onSubmit={salvarAluno}
-                className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3"
+                className="bg-zinc-900/95 border border-zinc-800 rounded-xl p-4 space-y-3"
               >
+                {erroAluno && (
+                  <p className="text-xs text-red-300 bg-red-500/10 border border-red-800/60 rounded-lg p-2.5">
+                    {erroAluno}
+                  </p>
+                )}
+
                 <input
                   required
                   placeholder="Nome completo"
                   value={novoAluno.nome}
                   onChange={(e) => setNovoAluno({ ...novoAluno, nome: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
                 />
-                <div className="grid grid-cols-2 gap-2">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                 type="email"
+                 required
+                 placeholder="E-mail de acesso (login)"
+                 value={novoAluno.email}
+                 onChange={(e) => setNovoAluno({ ...novoAluno, email: e.target.value })}
+                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+               />
+               <input
+                 type="text"
+                 required
+                 minLength={6}
+                 placeholder="Senha provisória (mín. 6)"
+                 value={novoAluno.password}
+                 onChange={(e) => setNovoAluno({ ...novoAluno, password: e.target.value })}
+                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+               />
+               </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     placeholder="WhatsApp (com DDD)"
                     value={novoAluno.telefone}
                     onChange={(e) => setNovoAluno({ ...novoAluno, telefone: e.target.value })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
                   />
                   <input
-                    placeholder="Categoria (ex: Master 4)"
-                    value={novoAluno.categoria}
-                    onChange={(e) => setNovoAluno({ ...novoAluno, categoria: e.target.value })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    placeholder="CPF (000.000.000-00)"
+                    value={novoAluno.cpf}
+                    onChange={(e) => setNovoAluno({ ...novoAluno, cpf: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
                   />
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={novoAluno.categoria}
+                    onChange={(e) => setNovoAluno({ ...novoAluno, categoria: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+                  >
+                    <option value="Mirim">Mirim</option>
+                    <option value="Infantil">Infantil</option>
+                    <option value="Infanto-Juvenil">Infanto-Juvenil</option>
+                    <option value="Juvenil">Juvenil</option>
+                    <option value="Adulto">Adulto</option>
+                    <option value="Master 1">Master 1</option>
+                    <option value="Master 2">Master 2</option>
+                    <option value="Master 3">Master 3</option>
+                    <option value="Master 4">Master 4</option>
+                    <option value="Master 5+">Master 5+</option>
+                  </select>
+                  <input
+                    placeholder="Nº da Carteirinha CBJJ"
+                    value={novoAluno.carteirinha_cbjj}
+                    onChange={(e) =>
+                      setNovoAluno({ ...novoAluno, carteirinha_cbjj: e.target.value })
+                    }
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={novoAluno.faixa}
                     onChange={(e) => setNovoAluno({ ...novoAluno, faixa: e.target.value })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
                   >
                     <option value="Branca">Branca</option>
                     <option value="Azul">Azul</option>
@@ -815,7 +887,7 @@ export default function AdminPage() {
                   <select
                     value={novoAluno.grau}
                     onChange={(e) => setNovoAluno({ ...novoAluno, grau: Number(e.target.value) })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
                   >
                     {[0, 1, 2, 3, 4].map((g) => (
                       <option key={g} value={g}>
@@ -824,7 +896,8 @@ export default function AdminPage() {
                     ))}
                   </select>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[11px] text-zinc-400">Venc. Carteirinha CBJJ</label>
                     <input
@@ -833,7 +906,7 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setNovoAluno({ ...novoAluno, vencimento_carteirinha: e.target.value })
                       }
-                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
                     />
                   </div>
                   <div className="space-y-1">
@@ -844,13 +917,33 @@ export default function AdminPage() {
                       onChange={(e) =>
                         setNovoAluno({ ...novoAluno, vencimento_aptidao: e.target.value })
                       }
-                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
                     />
                   </div>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    placeholder="Contato de emergência (Nome)"
+                    value={novoAluno.contato_emergencia}
+                    onChange={(e) =>
+                      setNovoAluno({ ...novoAluno, contato_emergencia: e.target.value })
+                    }
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+                  />
+                  <input
+                    placeholder="Fone de emergência (com DDD)"
+                    value={novoAluno.fone_emergencia}
+                    onChange={(e) =>
+                      setNovoAluno({ ...novoAluno, fone_emergencia: e.target.value })
+                    }
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+                  />
+                </div>
+
                 <button
                   type="submit"
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold text-white"
                 >
                   Salvar Aluno
                 </button>
@@ -868,16 +961,21 @@ export default function AdminPage() {
                 return (
                   <div
                     key={a.id}
-                    className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2"
+                    className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-sm truncate">{a.nome}</p>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <FaixaBJJ faixa={a.faixa} grau={a.grau} />
                           <span className="text-xs text-zinc-400">
                             {a.categoria ?? 'Sem categoria'}
                           </span>
+                          {a.carteirinha_cbjj && (
+                            <span className="text-[11px] text-zinc-500">
+                              • CBJJ #{a.carteirinha_cbjj}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -921,6 +1019,17 @@ export default function AdminPage() {
                       >
                         Aptidão: {formatarDataBR(a.vencimento_aptidao)}
                       </span>
+                      {a.cpf && (
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-950 text-zinc-400">
+                          CPF: {a.cpf}
+                        </span>
+                      )}
+                      {a.contato_emergencia && (
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-950 text-zinc-400">
+                          Emergência: {a.contato_emergencia}
+                          {a.fone_emergencia ? ` (${a.fone_emergencia})` : ''}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )
@@ -945,32 +1054,32 @@ export default function AdminPage() {
             {mostrarFormExp && (
               <form
                 onSubmit={salvarExperimental}
-                className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3"
+                className="bg-zinc-900/95 border border-zinc-800 rounded-xl p-4 space-y-3"
               >
                 <input
                   required
                   placeholder="Nome do visitante"
                   value={novaExp.nome}
                   onChange={(e) => setNovaExp({ ...novaExp, nome: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     placeholder="WhatsApp (com DDD)"
                     value={novaExp.telefone}
                     onChange={(e) => setNovaExp({ ...novaExp, telefone: e.target.value })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
                   />
                   <input
                     type="date"
                     value={novaExp.data_aula}
                     onChange={(e) => setNovaExp({ ...novaExp, data_aula: e.target.value })}
-                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm"
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold"
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold text-white"
                 >
                   Salvar Experimental
                 </button>
@@ -986,7 +1095,7 @@ export default function AdminPage() {
                 return (
                   <div
                     key={exp.id}
-                    className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2"
+                    className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2"
                   >
                     <div>
                       <p className="font-medium text-sm">{exp.nome}</p>
