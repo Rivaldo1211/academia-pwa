@@ -428,37 +428,51 @@ export default function AdminPage() {
   }
 
   async function salvarAluno(e: React.FormEvent) {
-  e.preventDefault()
-  setErroAluno('')
-  setSalvandoAluno(true)
+    e.preventDefault()
+    setErroAluno('')
+    setSalvandoAluno(true)
 
-  try {
-    const res = await fetch('/api/criar-usuario', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...novoAluno,
-        role: 'ALUNO',
-      }),
-    })
+    try {
+      const res = await fetch('/api/criar-usuario', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...novoAluno,
+          role: 'ALUNO',
+        }),
+      })
 
-    const data = await res.json()
+      const data = await res.json()
 
-    if (!res.ok) {
-      setErroAluno(data.error ?? 'Erro ao criar aluno e acesso.')
+      if (!res.ok) {
+        setErroAluno(data.error ?? 'Erro ao criar aluno e acesso.')
+        setSalvandoAluno(false)
+        return
+      }
+
+      setNovoAluno(ESTADO_INICIAL_ALUNO)
+      setMostrarFormAluno(false)
+      carregarDados()
+    } catch {
+      setErroAluno('Erro de conexão ao criar aluno.')
+    } finally {
       setSalvandoAluno(false)
-      return
     }
-
-    setNovoAluno(ESTADO_INICIAL_ALUNO)
-    setMostrarFormAluno(false)
-    carregarDados()
-  } catch {
-    setErroAluno('Erro de conexão ao criar aluno.')
-  } finally {
-    setSalvandoAluno(false)
   }
-}
+
+  async function alterarSituacaoAluno(
+    aluno: Aluno,
+    novaSituacao: 'ATIVO' | 'INATIVO' | 'TRANCADO'
+  ) {
+    const { error } = await supabase
+      .from('alunos')
+      .update({ situacao: novaSituacao })
+      .eq('id', aluno.id)
+
+    if (!error) {
+      carregarDados()
+    }
+  }
 
   async function salvarExperimental(e: React.FormEvent) {
     e.preventDefault()
@@ -482,6 +496,24 @@ export default function AdminPage() {
       .from('aulas_experimentais')
       .update({ convertido: !exp.convertido })
       .eq('id', exp.id)
+    carregarDados()
+  }
+
+  async function matricularExperimental(exp: Experimental) {
+    // 1. Marca como convertido no banco
+    await supabase
+      .from('aulas_experimentais')
+      .update({ convertido: true })
+      .eq('id', exp.id)
+
+    // 2. Pré-preenche o formulário de Novo Aluno e abre a aba Alunos
+    setNovoAluno({
+      ...ESTADO_INICIAL_ALUNO,
+      nome: exp.nome,
+      telefone: exp.telefone ?? '',
+    })
+    setAba('alunos')
+    setMostrarFormAluno(true)
     carregarDados()
   }
 
@@ -811,24 +843,24 @@ export default function AdminPage() {
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                 type="email"
-                 required
-                 placeholder="E-mail de acesso (login)"
-                 value={novoAluno.email}
-                 onChange={(e) => setNovoAluno({ ...novoAluno, email: e.target.value })}
-                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-               />
-               <input
-                 type="text"
-                 required
-                 minLength={6}
-                 placeholder="Senha provisória (mín. 6)"
-                 value={novoAluno.password}
-                 onChange={(e) => setNovoAluno({ ...novoAluno, password: e.target.value })}
-                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-               />
-               </div>
+                  <input
+                    type="email"
+                    required
+                    placeholder="E-mail de acesso (login)"
+                    value={novoAluno.email}
+                    onChange={(e) => setNovoAluno({ ...novoAluno, email: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    placeholder="Senha provisória (mín. 6)"
+                    value={novoAluno.password}
+                    onChange={(e) => setNovoAluno({ ...novoAluno, password: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-500"
+                  />
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
@@ -943,9 +975,10 @@ export default function AdminPage() {
 
                 <button
                   type="submit"
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold text-white"
+                  disabled={salvandoAluno}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  Salvar Aluno
+                  {salvandoAluno ? 'Criando ficha e acesso...' : 'Salvar Aluno e Criar Acesso'}
                 </button>
               </form>
             )}
@@ -990,9 +1023,20 @@ export default function AdminPage() {
                             <MessageCircle className="w-4 h-4" />
                           </a>
                         )}
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">
-                          {a.situacao}
-                        </span>
+                        <select
+                          value={a.situacao}
+                          onChange={(e) =>
+                            alterarSituacaoAluno(
+                              a,
+                              e.target.value as 'ATIVO' | 'INATIVO' | 'TRANCADO'
+                            )
+                          }
+                          className="text-[11px] px-2 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-red-500"
+                        >
+                          <option value="ATIVO">ATIVO</option>
+                          <option value="TRANCADO">TRANCADO</option>
+                          <option value="INATIVO">INATIVO</option>
+                        </select>
                       </div>
                     </div>
 
@@ -1115,6 +1159,14 @@ export default function AdminPage() {
                         >
                           <MessageCircle className="w-4 h-4" />
                         </a>
+                      )}
+                      {!exp.convertido && (
+                        <button
+                          onClick={() => matricularExperimental(exp)}
+                          className="text-xs px-3 py-1 rounded-full font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                        >
+                          Matricular
+                        </button>
                       )}
                       <button
                         onClick={() => alternarConvertido(exp)}
