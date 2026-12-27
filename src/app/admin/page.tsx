@@ -16,6 +16,7 @@ import {
   MessageCircle,
   X,
   ChevronRight,
+  Pencil,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
@@ -173,6 +174,9 @@ export default function AdminPage() {
   const [mostrarFormAluno, setMostrarFormAluno] = useState(false)
   const [erroAluno, setErroAluno] = useState('')
   const [salvandoAluno, setSalvandoAluno] = useState(false)
+  const [alunoEditando, setAlunoEditando] = useState<Aluno | null>(null)
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false)
+  const [erroEdicao, setErroEdicao] = useState('')
 
   const [novaExp, setNovaExp] = useState({
     nome: '',
@@ -473,6 +477,41 @@ export default function AdminPage() {
       carregarDados()
     }
   }
+
+  async function salvarEdicaoAluno(e: React.FormEvent) {
+   e.preventDefault()
+   if (!alunoEditando) return
+   setErroEdicao('')
+   setSalvandoEdicao(true)
+
+   const { error } = await supabase
+    .from('alunos')
+    .update({
+      nome: alunoEditando.nome,
+      telefone: alunoEditando.telefone || null,
+      cpf: alunoEditando.cpf || null,
+      categoria: alunoEditando.categoria || null,
+      faixa: alunoEditando.faixa,
+      grau: Number(alunoEditando.grau),
+      carteirinha_cbjj: alunoEditando.carteirinha_cbjj || null,
+      vencimento_carteirinha: alunoEditando.vencimento_carteirinha || null,
+      vencimento_aptidao: alunoEditando.vencimento_aptidao || null,
+      contato_emergencia: alunoEditando.contato_emergencia || null,
+      fone_emergencia: alunoEditando.fone_emergencia || null,
+      situacao: alunoEditando.situacao,
+    })
+    .eq('id', alunoEditando.id)
+
+   setSalvandoEdicao(false)
+
+   if (error) {
+    setErroEdicao(`Erro ao atualizar aluno: ${error.message}`)
+    return
+  }
+
+   setAlunoEditando(null)
+   carregarDados()
+}
 
   async function salvarExperimental(e: React.FormEvent) {
     e.preventDefault()
@@ -1272,6 +1311,198 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+      {/* MODAL DE EDIÇÃO DE ALUNO */}
+{alunoEditando && (
+  <div
+    className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+    onClick={() => setAlunoEditando(null)}
+  >
+    <form
+      onSubmit={salvarEdicaoAluno}
+      onClick={(e) => e.stopPropagation()}
+      className="w-full sm:max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col overflow-hidden"
+    >
+      <div className="flex items-center justify-between p-4 border-b border-zinc-800">
+        <div>
+          <h3 className="font-bold text-base text-white">Editar Aluno</h3>
+          <p className="text-xs text-zinc-400">Atualize telefone, faixa, validades ou emergência</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAlunoEditando(null)}
+          className="p-2 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-4 overflow-y-auto space-y-3">
+        {erroEdicao && (
+          <p className="text-xs text-red-300 bg-red-500/10 border border-red-800/60 rounded-lg p-2.5">
+            {erroEdicao}
+          </p>
+        )}
+
+        <div className="space-y-1">
+          <label className="text-[11px] text-zinc-400">Nome completo</label>
+          <input
+            required
+            value={alunoEditando.nome}
+            onChange={(e) => setAlunoEditando({ ...alunoEditando, nome: e.target.value })}
+            className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">WhatsApp (com DDD)</label>
+            <input
+              value={alunoEditando.telefone ?? ''}
+              onChange={(e) => setAlunoEditando({ ...alunoEditando, telefone: e.target.value })}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">CPF</label>
+            <input
+              value={alunoEditando.cpf ?? ''}
+              onChange={(e) => setAlunoEditando({ ...alunoEditando, cpf: e.target.value })}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Categoria</label>
+            <select
+              value={alunoEditando.categoria ?? 'Adulto'}
+              onChange={(e) => setAlunoEditando({ ...alunoEditando, categoria: e.target.value })}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            >
+              <option value="Mirim">Mirim</option>
+              <option value="Infantil">Infantil</option>
+              <option value="Infanto-Juvenil">Infanto-Juvenil</option>
+              <option value="Juvenil">Juvenil</option>
+              <option value="Adulto">Adulto</option>
+              <option value="Master 1">Master 1</option>
+              <option value="Master 2">Master 2</option>
+              <option value="Master 3">Master 3</option>
+              <option value="Master 4">Master 4</option>
+              <option value="Master 5+">Master 5+</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Nº Carteirinha CBJJ</label>
+            <input
+              value={alunoEditando.carteirinha_cbjj ?? ''}
+              onChange={(e) =>
+                setAlunoEditando({ ...alunoEditando, carteirinha_cbjj: e.target.value })
+              }
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Faixa</label>
+            <select
+              value={alunoEditando.faixa}
+              onChange={(e) => setAlunoEditando({ ...alunoEditando, faixa: e.target.value })}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            >
+              <option value="Branca">Branca</option>
+              <option value="Azul">Azul</option>
+              <option value="Roxa">Roxa</option>
+              <option value="Marrom">Marrom</option>
+              <option value="Preta">Preta</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Grau</label>
+            <select
+              value={alunoEditando.grau}
+              onChange={(e) => setAlunoEditando({ ...alunoEditando, grau: Number(e.target.value) })}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            >
+              {[0, 1, 2, 3, 4].map((g) => (
+                <option key={g} value={g}>
+                  {g}º grau
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Venc. Carteirinha CBJJ</label>
+            <input
+              type="date"
+              value={alunoEditando.vencimento_carteirinha ?? ''}
+              onChange={(e) =>
+                setAlunoEditando({ ...alunoEditando, vencimento_carteirinha: e.target.value })
+              }
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Venc. Aptidão Médica</label>
+            <input
+              type="date"
+              value={alunoEditando.vencimento_aptidao ?? ''}
+              onChange={(e) =>
+                setAlunoEditando({ ...alunoEditando, vencimento_aptidao: e.target.value })
+              }
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Contato de emergência</label>
+            <input
+              value={alunoEditando.contato_emergencia ?? ''}
+              onChange={(e) =>
+                setAlunoEditando({ ...alunoEditando, contato_emergencia: e.target.value })
+              }
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-zinc-400">Fone de emergência</label>
+            <input
+              value={alunoEditando.fone_emergencia ?? ''}
+              onChange={(e) =>
+                setAlunoEditando({ ...alunoEditando, fone_emergencia: e.target.value })
+              }
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="p-4 border-t border-zinc-800 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setAlunoEditando(null)}
+          className="flex-1 bg-zinc-800 hover:bg-zinc-700 py-2 rounded-lg text-sm font-semibold text-white"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          disabled={salvandoEdicao}
+          className="flex-1 bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {salvandoEdicao ? 'Salvando...' : 'Salvar Alterações'}
+        </button>
+      </div>
+    </form>
+  </div>
+)}
     </main>
   )
 }
